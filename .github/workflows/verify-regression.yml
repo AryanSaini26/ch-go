@@ -1,0 +1,40 @@
+name: Verify discard-client-after-insert-exception
+on:
+  push:
+    branches: [test-discard-client-after-insert-exception]
+permissions:
+  contents: read
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 12
+          persist-credentials: false
+      - uses: actions/setup-go@v5
+        with:
+          go-version: '1.26.x'
+          cache: false
+      - name: Install ClickHouse as in upstream e2e
+        run: |
+          id=$(docker create clickhouse/clickhouse-server:26.4.3.37)
+          docker cp -L "$id:/usr/bin/clickhouse" /tmp/clickhouse
+          docker rm "$id"
+          echo "CH_BIN=/tmp/clickhouse" >> "$GITHUB_ENV"
+          echo "CH_E2E=TRUE" >> "$GITHUB_ENV"
+      - name: Reproduce open client on upstream
+        run: |
+          git restore --source=717283888f4d534d23b97fc20b5ef81d1fcf70e5 -- query.go
+          if go test -run '^TestClientRejectedInput$' . >/tmp/base 2>&1; then exit 1; fi
+          tail -35 /tmp/base
+          grep 'client still open after rejected data block' /tmp/base
+          git restore --source=HEAD -- query.go
+      - name: Check the fix with the race detector
+        run: |
+          go test -race -count=3 -run '^TestClientRejectedInput$' .
+          test -z "$(gofmt -l query.go query_test.go)"
+          go vet ./...
+      - name: Full integration suite
+        run: go test ./...
