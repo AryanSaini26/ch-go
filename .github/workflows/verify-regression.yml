@@ -1,0 +1,40 @@
+name: Regression tests
+on:
+  push:
+    branches: [test-check-int128-lint]
+permissions:
+  contents: read
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    timeout-minutes: 35
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 8
+          persist-credentials: false
+      - uses: actions/setup-go@v5
+        with:
+          go-version: '1.26.x'
+          cache: false
+      - name: Reproduce on upstream
+        run: |
+          git restore --source=717283888f4d534d23b97fc20b5ef81d1fcf70e5 -- proto/int128.go
+          if go test -run '^TestInt128Narrowing$' ./proto > /tmp/before.log 2>&1; then echo "Already passes on upstream"; exit 1; fi
+          tail -55 /tmp/before.log
+          grep -F -- '--- FAIL: TestInt128Narrowing' /tmp/before.log
+          git restore --source=HEAD -- proto/int128.go
+      - name: Test the change
+        run: |
+          go test -run '^TestInt128Narrowing$' ./proto
+      - name: Verify project
+        run: |
+          git diff --check 717283888f4d534d23b97fc20b5ef81d1fcf70e5 HEAD -- proto/int128.go proto/int128_test.go
+          test -z "$(gofmt -l proto/int128{,_test}.go)"
+          GOARCH=386 go test proto/int128.go proto/int128_test.go
+          go test -race ./proto
+          go vet ./proto
+      - uses: golangci/golangci-lint-action@v9
+        with:
+          version: v2.16.0
+          args: ./proto/...
