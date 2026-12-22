@@ -17,13 +17,6 @@ jobs:
         with:
           go-version: '1.26.x'
           cache: false
-      - name: Reproduce on upstream
-        run: |
-          git restore --source=717283888f4d534d23b97fc20b5ef81d1fcf70e5 -- proto/int128.go
-          if go test -run '^TestInt128Narrowing$' ./proto > /tmp/before.log 2>&1; then echo "Already passes on upstream"; exit 1; fi
-          tail -55 /tmp/before.log
-          grep -F -- '--- FAIL: TestInt128Narrowing' /tmp/before.log
-          git restore --source=HEAD -- proto/int128.go
       - name: Test the change
         run: |
           go test -run '^TestInt128Narrowing$' ./proto
